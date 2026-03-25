@@ -2,12 +2,12 @@
 
 #include <FastLED.h>
 
-#define LED_PIN     2  // Pin, do którego podłączony jest pasek LED
-#define NUM_LEDS    30 // Liczba diod w pasku
+#define LED_PIN 2   // Pin, do którego podłączony jest pasek LED
+#define NUM_LEDS 30 // Liczba diod w pasku
 #define COLOR_ORDER GRB
-#define BRIGHTNESS  255 // Maksymalna jasność
+#define BRIGHTNESS 255 // Maksymalna jasność
 
-CRGB leds[NUM_LEDS];  // Tablica przechowująca stan diod
+CRGB leds[NUM_LEDS]; // Tablica przechowująca stan diod
 
 void setup() {
   Serial.begin(115200);
@@ -34,11 +34,12 @@ void loop() {
 
   // Migaj wszystkimi diodami
   for (int i = 0; i < NUM_LEDS; i++) {
-    leds[i] = CRGB::White;  // Włącz białą diodę
+    leds[i] = CRGB::White; // Włącz białą diodę
     FastLED.show();
     delay(50);
-    leds[i] = CRGB::Black;  // Wyłącz diodę
+    leds[i] = CRGB::Black; // Wyłącz diodę
     FastLED.show();
     delay(50);
   }
+  Serial.println("pierwsza zmiana");
 }
