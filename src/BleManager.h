@@ -1,15 +1,17 @@
 #ifndef BLE_MANAGER_H
 #define BLE_MANAGER_H
 
+#include <Arduino.h>
+
 #include <BLEDevice.h>
-#include <BLEServer.h>
 #include <BLEUtils.h>
-#include <BLE2902.h>
+#include <BLEServer.h>
+#include <BLE2902.h> 
+#include "BleManager.h"
 
 // Unikalne identyfikatory (UUID) dla serwisu i charakterystyk
-#define SERVICE_UUID           "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
-#define CHARACTERISTIC_UUID_RX "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
-
+#define SERVICE_UUID           "0000FFE0-0000-1000-8000-00805F9B34FB"
+#define CHARACTERISTIC_UUID_RX "0000FFE1-0000-1000-8000-00805F9B34FB"
 class BleManager : public BLECharacteristicCallbacks {
 private:
     BLEServer *pServer = NULL;
