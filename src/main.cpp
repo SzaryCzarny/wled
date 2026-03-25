@@ -1,45 +1,48 @@
+#include "BleManager.h"
+#include "libLedsManager.h"
 #include <Arduino.h>
 
-#include <FastLED.h>
+LedsManager leds;
+BleManager ble;
 
-#define LED_PIN 2   // Pin, do którego podłączony jest pasek LED
-#define NUM_LEDS 30 // Liczba diod w pasku
-#define COLOR_ORDER GRB
-#define BRIGHTNESS 255 // Maksymalna jasność
-
-CRGB leds[NUM_LEDS]; // Tablica przechowująca stan diod
+int currentMode = 0; // 0: Solid, 1: Rainbow, 2: Cylon
 
 void setup() {
   Serial.begin(115200);
-  FastLED.addLeds<WS2812, LED_PIN, COLOR_ORDER>(leds, NUM_LEDS);
-  FastLED.setBrightness(BRIGHTNESS);
-  Serial.println("Pasek LED gotowy!");
+  leds.begin();
+  ble.begin("ESP32-C3-LED"); // Taką nazwę zobaczysz w telefonie
 }
 
 void loop() {
-  // Włącz wszystkie diody na kolor czerwony
-  fill_solid(leds, NUM_LEDS, CRGB::Red);
-  FastLED.show();
-  delay(1000);
+  // 1. Sprawdź czy przyszły dane z Bluetooth
+  if (ble.hasNewMessage()) {
+    String msg = ble.getMessage();
+    msg.trim();
+    Serial.print("Odebrano: ");
+    Serial.println(msg);
 
-  // Włącz wszystkie diody na kolor zielony
-  fill_solid(leds, NUM_LEDS, CRGB::Green);
-  FastLED.show();
-  delay(1000);
-
-  // Włącz wszystkie diody na kolor niebieski
-  fill_solid(leds, NUM_LEDS, CRGB::Blue);
-  FastLED.show();
-  delay(1000);
-
-  // Migaj wszystkimi diodami
-  for (int i = 0; i < NUM_LEDS; i++) {
-    leds[i] = CRGB::White; // Włącz białą diodę
-    FastLED.show();
-    delay(50);
-    leds[i] = CRGB::Black; // Wyłącz diodę
-    FastLED.show();
-    delay(50);
+    // Prosty protokół sterowania:
+    if (msg == "RAINBOW")
+      currentMode = 1;
+    else if (msg == "CYLON")
+      currentMode = 2;
+    else if (msg == "OFF") {
+      currentMode = 0;
+      leds.clear();
+    } else if (msg.toInt() > 0) {
+      leds.setBrightness(msg.toInt());
+    } // Np. wyślij "100"
   }
-  Serial.println("pierwsza zmiana");
+
+  // 2. Wykonaj aktualną animację
+  switch (currentMode) {
+  case 1:
+    leds.runRainbow();
+    break;
+  case 2:
+    leds.runCylon();
+    break;
+  }
+
+  leds.show();
 }
