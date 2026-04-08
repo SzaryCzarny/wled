@@ -1,101 +1,131 @@
-
-#include <Arduino.h>
 #include "BleManager.h"
-bool deviceConnected = false;
-// Dodatkowy callback dla połączeń (opcjonalnie, żeby widzieć status w Serialu)
+#include "LedsManager.h"
+
+#define SERVICE_UUID "dcbc7255-1e9e-49a0-a360-b0430b6c6905"
+#define CHARACTERISTIC_UUID_RX "371a55c8-f251-4ad2-90b3-c7c195b049be"
+
+extern LedsManager leds;
+extern int currentMode;
+
+// Callback dla statusu polanczenia
 class MyServerCallbacks : public BLEServerCallbacks {
-    void onConnect(BLEServer* pServer) {
-        deviceConnected = true;
-        Serial.println(">>> System Android zaakceptował profil!");
-    };
-
-    void onDisconnect(BLEServer* pServer) {
-        deviceConnected = false;
-        Serial.println(">>> Rozłączono. Restart reklamowania...");
-        BLEDevice::startAdvertising();
-    }
-};
-class MySecurity : public BLESecurityCallbacks {
-    uint32_t onPassKeyRequest() { return 0; }
-    void onPassKeyNotify(uint32_t pass_key) {}
-    bool onConfirmPIN(uint32_t pass_key) { return true; }
-    bool onSecurityRequest() { return false; } // ✅ odrzucaj - dobrze
-    void onAuthenticationComplete(esp_ble_auth_cmpl_t cmpl) {
-        Serial.println(cmpl.success ? "Auth OK" : "Auth odrzucone (OK dla Open)");
-    }
-};
-
-void BleManager::begin(const char* deviceName) {
-    BLEDevice::init(deviceName);
-    
-    // ✅ WYMUŚ brak szyfrowania globalnie
-    BLEDevice::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT_NO_MITM);
-    BLEDevice::setSecurityCallbacks(new MySecurity());
-
-    esp_ble_auth_req_t auth_req = ESP_LE_AUTH_NO_BOND; // bez bondingu!
-    esp_ble_io_cap_t iocap = ESP_IO_CAP_NONE;
-    uint8_t key_size = 7;
-    uint8_t init_key = ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK;
-    uint8_t rsp_key = ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK;
-
-    esp_ble_gap_set_security_param(ESP_BLE_SM_AUTHEN_REQ_MODE, &auth_req, sizeof(auth_req));
-    esp_ble_gap_set_security_param(ESP_BLE_SM_IOCAP_MODE, &iocap, sizeof(iocap));
-    esp_ble_gap_set_security_param(ESP_BLE_SM_MAX_KEY_SIZE, &key_size, sizeof(key_size));
-    esp_ble_gap_set_security_param(ESP_BLE_SM_SET_INIT_KEY, &init_key, sizeof(init_key));
-    esp_ble_gap_set_security_param(ESP_BLE_SM_SET_RSP_KEY, &rsp_key, sizeof(rsp_key));
-
-    
-    pServer = BLEDevice::createServer();
-    pServer->setCallbacks(new MyServerCallbacks());
-
-    BLEService *pService = pServer->createService(SERVICE_UUID);
-   pRxCharacteristic = pService->createCharacteristic(
-    CHARACTERISTIC_UUID_RX,
-    BLECharacteristic::PROPERTY_WRITE | 
-    BLECharacteristic::PROPERTY_WRITE_NR |
-    BLECharacteristic::PROPERTY_READ |
-    BLECharacteristic::PROPERTY_NOTIFY
-    );
-    // 3. WYMUSZENIE BRAKU SZYFROWANIA (to jest klucz!)
-    pRxCharacteristic->setAccessPermissions(ESP_GATT_PERM_READ | ESP_GATT_PERM_WRITE);
-    pRxCharacteristic->addDescriptor(new BLE2902());
-    pRxCharacteristic->setCallbacks(this);
-    pService->start();
-
-    BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
-    pAdvertising->addServiceUUID(SERVICE_UUID);
-    
-    // Kluczowe parametry dla Androida, żeby nie zrywał połączenia na starcie:
-    pAdvertising->setScanResponse(false);
-    pAdvertising->setMinInterval(0x20); // 20ms
-    pAdvertising->setMaxInterval(0x40); // 40ms
-    
-    BLEDevice::startAdvertising();
-}
-
-void BleManager::onWrite(BLECharacteristic *pCharacteristic) {
-    std::string value = pCharacteristic->getValue();
-    if (value.length() > 0) {
-        lastMessage = "";
-        for (int i = 0; i < value.length(); i++) {
-            lastMessage += value[i];
-        }
-        newMessage = true;
-        Serial.print("ODEBRANO: ");
-        Serial.println(lastMessage);
-    }
-}
-bool BleManager::hasNewMessage() { return newMessage; }
-
-String BleManager::getMessage() {
-    newMessage = false;
-    return lastMessage;
-}
-
-bool BleManager::isConnected() { return deviceConnected; }
-void onDisconnect(BLEServer* pServer) {
-    deviceConnected = false;
+  void onConnect(BLEServer *pServer) {
+    Serial.println(">>> Połączono z iPhone (Xcode)!");
+  };
+  void onDisconnect(BLEServer *pServer) {
     Serial.println(">>> Rozłączono. Restart reklamowania...");
-    delay(500); // ← daj Androidowi chwilę na "ochłonięcie"
     BLEDevice::startAdvertising();
+  }
+};
+
+void BleManager::begin() {
+  BLEDevice::init("Ledy"); // nazwa dla targetDeviceName w Swift
+  BLEServer *pServer = BLEDevice::createServer();
+  pServer->setCallbacks(new MyServerCallbacks());
+
+  BLEService *pService = pServer->createService(SERVICE_UUID);
+
+  pRxCharacteristic = pService->createCharacteristic(
+      CHARACTERISTIC_UUID_RX, BLECharacteristic::PROPERTY_WRITE |
+                                  BLECharacteristic::PROPERTY_WRITE_NR |
+                                  BLECharacteristic::PROPERTY_READ);
+
+  pRxCharacteristic->setCallbacks(this);
+  pRxCharacteristic->addDescriptor(new BLE2902());
+
+  pService->start();
+
+  BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
+  pAdvertising->addServiceUUID(SERVICE_UUID);
+  pAdvertising->setScanResponse(true);
+
+  // parametry połączenia dla ios
+  pAdvertising->setMinPreferred(0x06);
+  pAdvertising->setMaxPreferred(0x12);
+
+  BLEDevice::startAdvertising();
+  Serial.println("BLE gotowe, czekam na skanowanie z Xcode...");
 }
+
+// funkcja odczytujaca data po ble od ios
+void BleManager::onWrite(BLECharacteristic *pCharacteristic) {
+  uint8_t *data = pCharacteristic->getData();
+  size_t len = pCharacteristic->getLength();
+
+  if (len > 0) {
+    uint8_t commandID = data[0];
+
+    switch (commandID) {
+    case 0x01: // ON/OFF
+      if (len >= 2) {
+        if (data[1] == 0x00) {
+          currentMode = 0; // OFF
+          leds.clear();
+        } else {
+          currentMode = 5; // dla on off powrot do trybu ciaglego
+        }
+      }
+      break;
+
+    case 0x03: // TRYBY
+      if (len >= 2) {
+        uint8_t mode = data[1];
+        if (mode == 0x10) {
+          currentMode = 5; // Solid
+          leds.setDefaultSolidIfEmpty();
+          Serial.println("[BLE] Tryb: SOLID (ustawiono domyślny kolor)");
+        } else if (mode == 0x11)
+          currentMode = 6; // fuck the police
+        else if (mode == 0x12)
+          currentMode = 7; // dyskoteka
+        else if (mode == 0x13)
+          currentMode = 2; // migawka
+        else if (mode == 0x14)
+          currentMode = 3; // ogien
+        else if (mode == 0x15)
+          currentMode = 1; // lpg
+        else if (mode == 0x16)
+          currentMode = 4; // skoczek
+
+        Serial.printf("Tryb zmieniony na: %d\n", currentMode);
+      }
+      break;
+
+    case 0x04: // intensywnosc - szybkosc
+      if (len >= 2) {
+        leds.setSpeed(data[1]);
+      }
+      break;
+
+    case 0x06: // kolor rgb
+      if (len >= 4) {
+        leds.setSolidRGB(data[1], data[2], data[3]);
+        currentMode = 5;
+        Serial.println("kolor: R");
+        Serial.print(data[1]);
+        Serial.println("kolor: G");
+        Serial.print(data[2]);
+        Serial.println("kolor: B");
+        Serial.print(data[3]);
+      }
+      break;
+
+    case 0x07: // jasnosc
+      if (len >= 2) {
+        Serial.print("Nowa jasność: ");
+        Serial.println(data[1]);
+        leds.setBrightness(data[1]);
+      }
+      break;
+    }
+  }
+}
+
+bool BleManager::hasNewMessage() { return newMessage; }
+// proba przeslania string
+String BleManager::getMessage() {
+  newMessage = false;
+  return lastMessage;
+}
+// stan polaczenia
+bool BleManager::isConnected() { return true; }

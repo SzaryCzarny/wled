@@ -1,12 +1,14 @@
  #ifndef LEDS_MANAGER_H
  #define LEDS_MANAGER_H
+ 
+#define FASTLED_ESP32_RMT_SERIAL_DEBUG
  #include <FastLED.h>
  #include <Arduino.h>
 
 
  class LedsManager {
   private:
-    static const uint8_t numLeds = 20;
+    static const uint8_t numLeds = 60;
     static const uint8_t ledPin = 10;
     CRGB leds[numLeds];
     uint8_t brightness;
@@ -23,6 +25,8 @@
     void setSpeed(uint8_t s);                           // NOWE
     void clear();
     void show();
+    void displayBatteryStatus(float voltage);
+    void setDefaultSolidIfEmpty();
 
     // Animacje
     void runRainbow();
@@ -31,5 +35,7 @@
     void runFire();     // NOWE
     void runTwinkle();  // NOWE
     void runSolid();    // NOWE
+    void runStrobe();
+    void runPolice();
 };
  #endif
